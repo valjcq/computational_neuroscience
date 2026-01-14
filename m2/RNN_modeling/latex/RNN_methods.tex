@@ -1,0 +1,421 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx}
+\usepackage{hyperref}
+%\usepackage[backend=biber,sorting=none]{biblatex}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2cm,right=2cm]{geometry}
+\usepackage{titling}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{fancyhdr} % pour customiser le header/footer
+\usepackage{tabularx}
+\usepackage{eso-pic}
+\usepackage{amsmath}
+\usepackage{array} 
+\usepackage{tikz}
+\usetikzlibrary{matrix, positioning, calc}
+\usepackage{amsmath,amssymb}
+\newcolumntype{Y}{>{\centering\arraybackslash}m{2.96cm}}
+
+\pagestyle{fancy}
+\fancyhf{} % efface le header et footer par défaut
+
+% Header and footer information
+\setlength\headheight{20pt}
+\setlength{\footskip}{35pt}
+\fancyhead[L]{\textit{05/11/2025}} 
+\fancyhead[R]{Valentin Jacquin \& Clémence Sarrau}
+
+\renewcommand{\footrulewidth}{0.4pt}% default is 0pt
+\fancyfoot[C]{\thepage}
+\fancyfoot[R]{\includegraphics[width=1cm]{figs/cogSUP.png}}
+
+
+\begin{document}
+
+
+\begin{center}
+  \vspace{1cm}
+  {\large \textit{NCIA-211 Advanced Computational Neuroscience}}\\[0.5cm]
+  {\Large \textbf{Methods for Modeling Sequential Neural Data with Recurrent Neural Networks}}\\[0.5cm]
+\end{center}
+
+
+\noindent\rule{\linewidth}{0.4pt}
+
+\section{First part Methods}
+
+\subsection{Overview}
+We define a biologically inspired recurrent neural network (RNN) using conductance-based integrate-and-fire neurons.
+The network contains excitatory (E) and inhibitory (I) neurons and explicit synaptic gating dynamics for AMPA
+(fast excitatory) and GABA\(_A\) (fast inhibitory) receptors.
+The model implements sparse recurrent connectivity, synaptic delays, and heterogeneous constant feed-forward inputs.
+
+\subsection{Notation and indices}
+We use the following index convention throughout:
+\begin{itemize}
+  \item \(i\) denotes the \emph{postsynaptic} neuron (the neuron receiving input / whose voltage is updated).
+  \item \(j\) denotes the \emph{presynaptic} neuron (the neuron that emits spikes that affect others).
+  \item When summing presynaptic contributions to neuron \(i\) we write \(\sum_{j=1}^{n} (\cdot)\) and explicitly exclude autapses by setting the connection indicator to zero for \(j=i\).
+  \item \(k\) will be used only when indexing spikes of a particular neuron (e.g. \(t_j^{(k)}\) for the \(k\)-th spike time of neuron \(j\)).
+\end{itemize}
+
+\subsection{Network composition and connectivity}
+The network has \(n\) neurons with fractions \(p_E\) and \(p_I\) of excitatory and inhibitory neurons:
+\[
+  n_E = p_E n,\qquad n_I = p_I n,\quad p_E=0.8,\; p_I=0.2.
+\]
+
+Synaptic weights \(w_{ij}\) also define the connectivity structure and are drawn from a normal distribution and rectified (no negative weights allowed):
+\[
+  \tilde w_{ij} \sim \mathcal{N}(\mu_w,\sigma_w),\qquad
+  w_{ij}=\max(0,\tilde w_{ij})
+\]
+
+\subsection{Single neuron (LIF) dynamics}
+Each neuron \(i\) is modeled as a leaky integrate-and-fire unit with conductance-based synaptic currents:
+\begin{equation}\label{eq:Vm_cont}
+  C_{m}\frac{dV_i}{dt} = -g_L (V_i - V_L) - I_{\mathrm{syn},i}(t) + I_{\mathrm{FF}},
+\end{equation}
+where
+\begin{itemize}
+  \item \(C_{m} = 1\ \mu\mathrm{F/cm^2}\) is membrane capacitance,
+  \item \(g_L = 1\ \mathrm{mS/cm^2}\) is leak conductance,
+  \item \(V_L = -70\ \mathrm{mV}\) is leak reversal potential,
+  \item \(I_{\mathrm{FF}}\) is a constant feed-forward input to all neurons with its own dynamics.
+\end{itemize}
+As follows the principal of LIF model, a spike is emitted when \(V_i(t)\) crosses threshold
+\(V_S=-50\ \mathrm{mV}\). We set a \(V_P=+20\ \mathrm{mV}\) for plotting purpose during the spike, and the membrane voltage is reset to \(V_R=-65\ \mathrm{mV}\).
+
+The mean subthreshold potential used in analytic approximations is
+
+\[
+  V_M = \frac{V_R + V_S}{2}.
+\]
+
+\subsection{Synaptic currents}
+Total synaptic current is the sum of AMPA and GABA\(_A\) components:
+\[
+  I_{\mathrm{syn},i}(t) = I_{\mathrm{AMPA},i}(t) + I_{\mathrm{GABA_A},i}(t).
+\]
+
+Conductance-based expressions (postsynaptic currents flowing out of the membrane equation sign convention) are:
+
+\begin{align}
+  I_{\mathrm{AMPA},i}(t)   & = g_{\mathrm{AMPA}} \sum_{j\in \mathcal{E}} w_{ij}\, p_{\mathrm{AMPA},ij}(t)\, (V_i - V_{\mathrm{AMPA}}), \label{eq:I_AMPA}        \\
+  I_{\mathrm{GABA_A},i}(t) & = g_{\mathrm{GABA_A}} \sum_{j\in \mathcal{I}} w_{ij}\, p_{\mathrm{GABA_A},ij}(t)\, (V_i - V_{\mathrm{GABA_A}}).\label{eq:I_GABA_A}
+\end{align}
+
+Here:
+\begin{itemize}
+  \item \(V_{\mathrm{AMPA}} = 0\ \mathrm{mV}\) and \(V_{\mathrm{GABA_A}} = -60\ \mathrm{mV}\) are reversal potentials.
+  \item The sums run over presynaptic excitatory neurons \(j\in\mathcal{E}\) or inhibitory neurons \(j\in\mathcal{I}\).
+  \item \(p_{\mathrm{AMPA},ij}(t)\in[0,1]\) and \(p_{\mathrm{GABA_A},ij}(t)\in[0,1]\) are synaptic gating/opening probabilities for the individual synapse \(j\to i\).
+  \item Maximal conductances \(g_{\mathrm{AMPA}}\) and \(g_{\mathrm{GABA_A}}\) represent the maximal conductance per synapse type.
+		They are scaled by \(g_{\mathrm{Rec}} = \dfrac{10^{3}}{n}\) to keep their influence in the same order of magnitude when varying network size \(n\):
+		\[
+		  g_{\mathrm{AMPA}} = g_{\mathrm{Rec}},\qquad g_{\mathrm{GABA_A}} = g_{\mathrm{Rec}}\,\rho_{EI},
+		\]
+		where \(\rho_{EI}\) is chosen to balance E and I currents (see next subsection).
+\end{itemize}
+
+\subsection{Gating (opening probability) dynamics and delays}
+Each synaptic gating variable follows first-order decay dynamics, with instantaneous increments upon the arrival of a presynaptic spike after a fixed delay \(\Delta\):
+\begin{align}
+  \tau_{\mathrm{AMPA}}\frac{dp_{\mathrm{AMPA},ij}}{dt}     & = -p_{\mathrm{AMPA},ij}(t) + \delta P_{\mathrm{AMPA}}\sum_k \delta\big(t - t_j^{(k)} - \Delta\big), \label{eq:pAMPA}       \\
+  \tau_{\mathrm{GABA_A}}\frac{dp_{\mathrm{GABA_A},ij}}{dt} & = -p_{\mathrm{GABA_A},ij}(t) + \delta P_{\mathrm{GABA_A}}\sum_k \delta\big(t - t_j^{(k)} - \Delta\big). \label{eq:pGABA_A}
+\end{align}
+
+Here, \(p_{\mathrm{AMPA},ij}(t)\) and \(p_{\mathrm{GABA_A},ij}(t)\) represent the instantaneous opening probabilities of the AMPA and GABA\(_A\) synaptic channels, respectively.
+The derivative terms \(\frac{dp_{\mathrm{AMPA},ij}}{dt}\) and \(\frac{dp_{\mathrm{GABA_A},ij}}{dt}\) describe the temporal rate of change of these probabilities.
+
+The constants \(\delta P_{\mathrm{AMPA}}\) and \(\delta P_{\mathrm{GABA_A}}\) correspond to the fixed increments (quantal conductance) in synaptic channel opening probability induced by a single presynaptic spike.
+They should not be confused with the discrete-time derivatives \(dp_{\mathrm{AMPA}}\) and \(dp_{\mathrm{GABA_A}}\), which are numerical estimates of \(\frac{dp}{dt}\) over one simulation time step, representing the change in probability per timestep rather than the biophysical increment per spike.
+
+
+
+Parameters are set to:
+\[
+  \tau_{\mathrm{AMPA}} = 3\ \mathrm{ms},\qquad \tau_{\mathrm{GABA_A}} = 10\ \mathrm{ms},
+\]
+\[
+  d p_{\mathrm{AMPA}} = 0.1,\qquad d p_{\mathrm{GABA_A}} = 0.1.
+\]
+Initial conditions at \(t=0\) are:
+\[
+  V_i(0) = V_M,\qquad p_{\mathrm{AMPA},ij}(0)=0,\qquad p_{\mathrm{GABA_A},ij}(0)=0.
+\]
+
+\subsection{Balance between excitation and inhibition}
+To maintain a physiologically realistic balance between excitatory and inhibitory drive, we defined the ratio \(\rho_{EI}\) as the relative scaling factor between GABA\(_A\) and AMPA conductances.
+We estimated this ratio by equating the mean excitatory and inhibitory synaptic currents at the operating membrane potential \(V_M\). Indeed, for balanced network both mechanisms should contribute
+the same order of magnitude to the postsynaptic potential.
+Thus, we set:
+\[
+  p_E\, g_{\mathrm{AMPA}}\, (V_M - V_{\mathrm{AMPA}}) \;\approx\; p_I\, g_{\mathrm{GABA_A}}\, (V_M - V_{\mathrm{GABA_A}}),
+\]
+where \(p_E\) and \(p_I\) represent the fractions of excitatory and inhibitory neurons, respectively.
+By substituting \(g_{\mathrm{GABA_A}} = g_{\mathrm{AMPA}}\, \rho_{EI}\), we obtain
+\[
+  \rho_{EI} \approx \frac{p_E\,(V_M - V_{\mathrm{AMPA}})}{p_I\,(V_M - V_{\mathrm{GABA_A}})}.
+\]
+
+Using the physiological parameters \(p_E = 0.8,\; p_I = 0.2,\; V_M \approx -45~\mathrm{mV},\; V_{\mathrm{AMPA}} = 0~\mathrm{mV},\; V_{\mathrm{GABA_A}} = -60~\mathrm{mV}\), we estimated \(\rho_{EI} \approx 4\).
+This value ensures that inhibitory and excitatory inputs contribute comparably to the postsynaptic potential despite differences in driving forces and population proportions.
+
+A higher \(\rho_{EI}\) (stronger inhibition) should tend to stabilize network activity and suppress runaway excitation,
+leading to more regular firing and reduced variability.
+Conversely, a lower \(\rho_{EI}\) should tend to increase excitatory dominance, which can produce stronger recurrent amplification and,
+in extreme cases, lead to oscillatory or unstable activity patterns.
+
+\subsection{Weight Matrices and connectivity examples}
+
+To illustrate the connectivity structure, we represent below a schematic example of the synaptic weight matrix \( W \), where each element \( W_{ij} \) corresponds to the synaptic efficacy from presynaptic neuron \( j \) to postsynaptic neuron \( i \).
+The matrix is typically sparse, with a fraction \( p_C \) of nonzero entries, and no autapses (\( W_{ii} = 0 \)).
+
+\begin{center}
+  \begin{tikzpicture}[scale=0.9, every node/.style={scale=0.9}]
+	% Matrix W
+	\matrix[matrix of nodes, nodes={draw, minimum size=0.7cm, anchor=center}, column sep=-\pgflinewidth, row sep=-\pgflinewidth] (m) {
+	  $W_{11}$ & $W_{12}$ & $W_{13}$ & $W_{14}$ \\
+	  $W_{21}$ & $W_{22}$ & $W_{23}$ & $W_{24}$ \\
+	  $W_{31}$ & $W_{32}$ & $W_{33}$ & $W_{34}$ \\
+	  $W_{41}$ & $W_{42}$ & $W_{43}$ & $W_{44}$ \\
+	};
+
+	% Highlight one postsynaptic neuron (row)
+	\draw[red, thick, rounded corners] ($(m-2-1.north west)+(-0.05,0.05)$) rectangle ($(m-2-4.south east)+(0.05,-0.05)$);
+	\node[left=0.3cm of m-2-1, red] {\small Postsynaptic neuron $i=2$};
+
+	% Highlight one presynaptic neuron (column)
+	\draw[blue, thick, rounded corners] ($(m-1-3.north west)+(-0.05,0.05)$) rectangle ($(m-4-3.south east)+(0.05,-0.05)$);
+	\node[below=0.3cm of m-4-3, blue] {\small Presynaptic neuron $j=3$};
+  \end{tikzpicture}
+\end{center}
+
+Each row of \( W \) corresponds to the set of synaptic inputs received by a postsynaptic neuron, while each column represents the outputs emitted by a presynaptic neuron.
+For example, the red rectangle above highlights all incoming weights to neuron \( i=2 \), whereas the blue rectangle shows all outgoing synapses from neuron \( j=3 \).
+
+\vspace{1em}
+The neuron type vector \( T \) defines the excitatory or inhibitory nature of each neuron:
+\[
+  T =
+  \begin{bmatrix}
+	1 \\ 1 \\ 0 \\ 1
+  \end{bmatrix}
+  \quad \Rightarrow \quad
+  \begin{cases}
+	T_k = 1 & \text{excitatory neuron (E)} \\
+	T_k = 0 & \text{inhibitory neuron (I)}
+  \end{cases}
+\]
+In this example, neurons 1, 2, and 4 are excitatory, and neuron 3 is inhibitory. We will use this vector to determine which synaptic dynamics (AMPA or GABA\(_A\))
+apply for each presynaptic neuron \( j \).
+
+The effective input current to neuron \( i \) at time \( t \) can thus be written as:
+\[
+  I_i(t) = g_{\mathrm{Rev},i} \,\sum_{j} W_{ij}\, p_{\mathrm{syn},ij}(t)\, (V_i - V_{\mathrm{rev},j}),
+\]
+where the reversal potential \( V_{\mathrm{rev},j} \) and the conductance \( g_{\mathrm{Rev},i} \) depend on the type of neuron \( j \) (AMPA for excitatory, GABA\(_A\) for inhibitory).
+
+This representation clarifies how connectivity (\(W\)), neuron identity (\(T\)), and dynamic variables (\(V_i(t)\), \(p_{\mathrm{syn},ij}(t)\)) interact to produce the overall recurrent dynamics of the network.
+
+\subsection{Initial conditions}
+All membrane potentials initialized at \(V_M\). All synaptic gating variables initialized to zero:
+\[
+  V_i(0)=V_M,\qquad p_{\mathrm{AMPA},ij}(0)=p_{\mathrm{GABA_A},ij}(0)=0.
+\]
+
+\newpage
+\section{Inclusion of slow synaptic receptors (NMDA and GABA\_B)}
+
+In addition to the fast synaptic currents mediated by AMPA and GABA\(_A\) receptors,
+we extend the network to include slow excitatory (NMDA) and slow inhibitory (GABA\(_B\)) receptor types.
+These channels should introduce slower temporal integration and nonlinear effects which would allow the network
+to exhibit richer dynamics with longer-lasting recurrent interactions.
+
+The NMDA current depends both on presynaptic spike arrivals and on the postsynaptic membrane voltage, due to the magnesium (\(\mathrm{Mg}^{2+}\)) block that renders the channel voltage-dependent.
+The current is expressed as:
+\begin{equation}
+  I_{\mathrm{NMDA},i}(t) = g_{\mathrm{NMDA}} \sum_{j\in \mathcal{E}} w_{ij}\, p_{\mathrm{NMDA},ij}(t)\, x_{\mathrm{NMDA}}(V_i)\, (V_i - V_{\mathrm{NMDA}}),
+\end{equation}
+where:
+\begin{itemize}
+  \item \(g_{\mathrm{NMDA}}\) is the maximal NMDA conductance per synapse.
+  \item \(V_{\mathrm{NMDA}} = 0~\mathrm{mV}\) is the reversal potential.
+  \item \(p_{\mathrm{NMDA},ij}(t)\) is the synaptic gating variable (fraction of open NMDA channels).
+  \item \(x_{\mathrm{NMDA}}(V_i)\in[0,1]\) is the magnesium-dependent voltage factor defined as:
+		\[
+		  x_{\mathrm{NMDA}}(V_i) = \frac{1}{1 + 0.28[\mathrm{Mg}^{2+}]\, e^{-0.062V_i}},
+		\]
+		with \([\mathrm{Mg}^{2+}]=1.5~\mathrm{mM}\).
+\end{itemize}
+
+The gating variable \(p_{\mathrm{NMDA},ij}(t)\) evolves according to slow first-order kinetics:
+\begin{equation}
+  \tau_{\mathrm{NMDA}}\frac{dp_{\mathrm{NMDA},ij}}{dt} = -p_{\mathrm{NMDA},ij}(t) + \delta P_{\mathrm{NMDA}} \sum_k \delta\big(t - t_j^{(k)} - \Delta\big),
+\end{equation}
+where \(\tau_{\mathrm{NMDA}} = 75~\mathrm{ms}\) (3ms for AMPA) and \(\delta P_{\mathrm{NMDA}} = 0.1\).
+
+\subsection{GABA\_B-mediated inhibitory current}
+
+Similarly, the slow inhibitory GABA\(_B\) receptor is modeled with its own gating variable and reversal potential:
+\begin{equation}
+  I_{\mathrm{GABA_B},i}(t) = g_{\mathrm{GABA_B}} \sum_{j\in \mathcal{I}} w_{ij}\, p_{\mathrm{GABA_B},ij}(t)\, (V_i - V_{\mathrm{GABA_B}}),
+\end{equation}
+where \(V_{\mathrm{GABA_B}} = -90~\mathrm{mV}\).
+The gating dynamics are slower than those of GABA\(_A\):
+\begin{equation}
+  \tau_{\mathrm{GABA_B}}\frac{dp_{\mathrm{GABA_B},ij}}{dt} = -p_{\mathrm{GABA_B},ij}(t) + \delta P_{\mathrm{GABA_B}} \sum_k \delta\big(t - t_j^{(k)} - \Delta\big),
+\end{equation}
+with \(\tau_{\mathrm{GABA_B}} = 150~\mathrm{ms}\) (10ms for GABA\(_A\)) and \(\delta P_{\mathrm{GABA_B}} = 0.1\).
+
+
+\newpage
+\subsection{Total synaptic current with fast and slow components}
+
+With both fast (AMPA, GABA\(_A\)) and slow (NMDA, GABA\(_B\)) synapses, the total synaptic current becomes:
+\begin{align}
+  I_{\mathrm{syn},i}(t)
+   & = I_{\mathrm{E},i}(t) + I_{\mathrm{I},i}(t),           \\[3pt]
+  I_{\mathrm{E},i}(t)
+   & = I_{\mathrm{AMPA},i}(t) + I_{\mathrm{NMDA},i}(t),     \\[3pt]
+  I_{\mathrm{I},i}(t)
+   & = I_{\mathrm{GABA_A},i}(t) + I_{\mathrm{GABA_B},i}(t).
+\end{align}
+
+This formulation allows one to separate the contributions of excitation and inhibition which is important to implements the synaptic balance afterwards.
+At each simulation step, these four currents are computed independently and summed to obtain the net synaptic drive applied to neuron \(i\).
+
+\subsection{Synaptic conductances scaling and balance}
+
+We introduce balancing factors to ensure that the slow and fast receptor contributions are appropriately scaled, and that the overall excitation/inhibition (E/I) balance is maintained.
+
+\paragraph{1. Base conductance (network-size normalization)}
+
+Each receptor type is initialized with a base conductance:
+\[
+  g_{\mathrm{base}} = g_0 \frac{10^3}{n},
+\]
+where $g_0$ is a reference conductance (equal to 1 nS) and $n$ the total number of neurons.
+
+\paragraph{2. Slow/fast receptor scaling}
+
+We define a slow/fast receptor ratio \(\rho_{\mathrm{slow}}\) to tune the relative strength of slow (NMDA, GABA\(_B\)) versus fast (AMPA, GABA\(_A\)) synaptic currents.
+
+The target is that the average current contribution from slow receptors is a multiple \(\rho_{\mathrm{slow}}\) of that from fast receptors.
+
+\[
+  I_{\mathrm{GABA_B}} \approxeq \rho_{\mathrm{slow}} \, I_{\mathrm{GABA_A}}, \qquad
+  I_{\mathrm{NMDA}} \approxeq \rho_{\mathrm{slow}} \, I_{\mathrm{AMPA}}.
+\]
+
+\[
+  \begin{aligned}
+	\eta_{\mathrm{NMDA}}   & = \rho_{\mathrm{slow}}\;
+	\frac{\tau_{\mathrm{AMPA}}\, (\bar V - V_{\mathrm{AMPA}})}
+	{\tau_{\mathrm{NMDA}}\, (\bar V - V_{\mathrm{NMDA}})\, \bar x_{\mathrm{NMDA}}}, \\
+	\eta_{\mathrm{GABA_B}} & = \rho_{\mathrm{slow}}\;
+	\frac{\tau_{\mathrm{GABA_A}}\, (\bar V - V_{\mathrm{GABA_A}})}
+	{\tau_{\mathrm{GABA_B}}\, (\bar V - V_{\mathrm{GABA_B}})}.
+  \end{aligned}
+\]
+
+Where:
+\begin{itemize}
+  \item \(\tau_x\) is the decay time constant for receptor type \(x\).
+  \item \(\bar V\) is the mean membrane potential (set to \(V_M\)).
+  \item \(\bar x_{\mathrm{NMDA}}\) is the average NMDA voltage factor at \(\bar V\):
+		\[
+		  \bar x_{\mathrm{NMDA}} = \frac{1}{1 + 0.28[\mathrm{Mg}^{2+}]\, e^{-0.062\bar V}}.
+		\]
+\end{itemize}
+\newpage
+\textbf{3. Global excitation–inhibition scaling}\\
+A global inhibitory factor $\eta_{EI}$ is applied to both inhibitory conductances to satisfy the target E/I ratio $\rho_{EI,\mathrm{scaling}}$:
+
+\[
+  \eta_{EI} = \rho_{EI,\mathrm{scaling}}
+  \frac{
+	p_E \sum_{x\in\{\mathrm{AMPA,NMDA}\}} q_x\, \tau_x\, (\bar V - V_x)
+  }{
+	p_I \sum_{y\in\{\mathrm{GABA_A,GABA_B}\}} q_y\, \tau_y\, (\bar V - V_y)
+  }
+\]
+
+
+\textbf{4. Final conductances}\\
+The final conductances used in simulations are therefore:
+\[
+  \boxed{
+	\begin{aligned}
+	  g_{\mathrm{AMPA}}   & = g_{\mathrm{base}},                                      \\
+	  g_{\mathrm{NMDA}}   & = g_{\mathrm{base}}\, \eta_{\mathrm{NMDA}},               \\
+	  g_{\mathrm{GABA_A}} & = g_{\mathrm{base}}\, \eta_{EI},                          \\
+	  g_{\mathrm{GABA_B}} & = g_{\mathrm{base}}\, \eta_{\mathrm{GABA_B}}\, \eta_{EI}.
+	\end{aligned}
+  }
+\]
+
+This framework ensures both slow/fast receptor balance (\(\rho_{\mathrm{slow}}\)) and global excitation/inhibition ratio (\(\rho_{EI,\mathrm{scaling}}\)) are respected.
+\subsection{Simulation output examples}
+
+Figure \ref{fig:SynCurBalance}b shows an example of the synaptic current balance implementation, compared to a model without it, shown in Figure \ref{fig:SynCurBalance}a. Parameters were set to:
+
+\[
+  \rho_E = 0.8,\qquad \rho_I = 0.2, \qquad \rho_{EI,\mathrm{scaling}} = 5, \qquad \rho_{\mathrm{slow}} = 1
+\]
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}[b]{.46\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Figure6_wo_synCurrentBalance.png}
+	\caption{No synaptic balance}
+  \end{subfigure}
+  \hspace{.025\textwidth}
+  \begin{subfigure}[b]{.45\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Figure6_with_synCurrentBalance.png}
+	\caption{With synaptic balance}
+  \end{subfigure}
+  \caption{Mean synaptic currents across neurons without (a) and with (b) synaptic current balance.}
+  \label{fig:SynCurBalance}
+\end{figure}
+
+Without synaptic scaling balance, synaptic currents is stable around zero. Neither excitation and inhibition is favored. This is also reflected in an average excitatory current near 1 and an average inhibitory current near -1.
+
+When $\rho_{EI,\mathrm{scaling}}$ is set to 5, inhibition is favored. This results in a reduction of excitatory currents (AMPA and NMDA) and an increase in overall inhibitory drive. At higher values of $\rho_{EI,\mathrm{scaling}}$, as shown in Figure \ref{fig:rhoEIVar}b, both GABA\(_A\) and GABA\(_B\) currents increase. We can also observe that favoring inhibition also stabilizes the mean currents across the network.
+\newpage
+Figure \ref{fig:rhoEIVar}a illustrates the opposite behavior when excitation is favored, with $\rho_{EI,\mathrm{scaling}} = 1.5$. Across multiple tests, we found that a balanced regime is approximately reached around $\rho_{EI,\mathrm{scaling}} \approx 2$.
+
+Figure \ref{fig:rhoSlowVar} demonstrates how the slow/fast ratio $\rho_{\mathrm{slow}}$ affects the currents of slow receptors, NMDA and GABA\(_B\). A lower $\rho_{\mathrm{slow}}$ reduces their currents, while a higher value increases them. For example, when $\rho_{\mathrm{slow}} = 2$, NMDA currents become roughly equal to AMPA currents. Overall synaptic and total currents follow the same trend as the slow receptors.
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}[b]{.46\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Fig6_EI_1_5.png}
+	\caption{$\rho_{EI,\mathrm{scaling}} = 1.5$}
+  \end{subfigure}
+  \hspace{.025\textwidth}
+  \begin{subfigure}[b]{.45\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Fig6_EI_10.png}
+	\caption{$\rho_{EI,\mathrm{scaling}} = 10$}
+  \end{subfigure}
+  \caption{Mean currents across neurons when varying $\rho_{EI,\mathrm{scaling}}$.}
+  \label{fig:rhoEIVar}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}[b]{.46\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Fig6_EI_5_slow_0_5.png}
+	\caption{$\rho_{\mathrm{slow}} = 0.5$}
+  \end{subfigure}
+  \hspace{.025\textwidth}
+  \begin{subfigure}[b]{.45\textwidth}
+	\includegraphics[width=\linewidth]{figs/Methods/Fig6_EI_5_slow_2.png}
+	\caption{$\rho_{\mathrm{slow}} = 2$}
+  \end{subfigure}
+  \caption{Mean currents across neurons when varying $\rho_{\mathrm{slow}}$.}
+\label{fig:rhoSlowVar}
+\end{figure}
+
+\end{document}

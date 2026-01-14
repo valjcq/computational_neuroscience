@@ -1,0 +1,215 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage[
+    backend=biber,
+    style=numeric
+]{biblatex}
+\addbibresource{bib/p3.bib}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2cm,right=2cm]{geometry}
+\usepackage{titling}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{fancyhdr} % pour customiser le header/footer
+\usepackage{tabularx}
+\usepackage{eso-pic}
+\usepackage{amsmath}
+\usepackage{array} 
+\usepackage{tikz}
+\usetikzlibrary{matrix, positioning, calc}
+\usepackage{amsmath,amssymb}
+\newcolumntype{Y}{>{\centering\arraybackslash}m{2.96cm}}
+
+\pagestyle{fancy}
+\fancyhf{} % efface le header et footer par défaut
+
+% Header and footer information
+\setlength\headheight{20pt}
+\setlength{\footskip}{35pt}
+\fancyhead[L]{\textit{05/11/2025}} 
+\fancyhead[R]{Valentin Jacquin \& Clémence Sarrau}
+
+\renewcommand{\footrulewidth}{0.4pt}% default is 0pt
+\fancyfoot[C]{\thepage}
+\fancyfoot[R]{\includegraphics[width=1cm]{figs/cogSUP.png}}
+
+
+\begin{document}
+
+\title{RNN Modeling - Implementation and Results}
+\author{Valentin Jacquin \& Clémence Sarrau}
+\date{June 2024}
+\maketitle
+
+\section{Exploration of parameter space}
+
+To find a set of parameters that elicits an asynchronous irregular (AI) regime, we explored the parameter space by modulating two key parameters: the scaling factor between excitatory and inhibitory populations (EI scaling factor) and the feed-forward input current.
+
+\subsection{Effects of parameters on network dynamics}
+
+We assessed the effect of both parameters on three key metrics: mean firing rate, coefficient of variation (CV), and synchrony index.
+
+\subsubsection{Firing rate}
+
+The feed-forward input has a positive effect on the firing rate, as expected (Figure~\ref{fig:f_heatmap}). The firing rate ranges between 20 to 140 Hz when increasing the feed-forward input from 1 to 2.5. The EI scaling factor has a negative effect on the firing rate. Increasing this parameter from 0 to 5 decreases the firing rate from around 100 to 60 Hz (for a feed-forward input of 1.75). This is also expected, as increasing the inhibitory strength should reduce the overall activity in the network.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.7\textwidth]{figs/Results/f_heatmap.png}
+    \caption{Heatmap of firing rate as a function of the EI scaling factor and the feed-forward input.}
+\label{fig:f_heatmap}
+\end{figure}
+
+\subsubsection{Coefficient of variation and synchrony}
+
+To quantify the AI regime, we computed two additional metrics:
+\begin{itemize}
+\item The coefficient of variation (CV) of the overall population activity, which measures the irregularity of the firing patterns. Higher values indicate more irregular activity (1 for Poisson-like firing). 
+\item The synchrony index, which quantifies the degree of synchrony in the network. Lower values indicate more asynchronous activity.
+\end{itemize}
+
+From the heatmaps in Figures~\ref{fig:CV_heatmap} and~\ref{fig:synchrony_heatmap}, we can identify the impact of each parameter on network dynamics. A high feed-forward input tends to decrease the CV, but increase the synchrony index, specifically at low values of the EI scaling factor. The EI scaling factor has the opposite effect, with higher values leading to increased CV and decreased synchrony index.
+
+\begin{figure}[h!]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figs/Results/CV_heatmap.png}
+        \caption{Coefficient of variation (CV)}
+        \label{fig:CV_heatmap}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figs/Results/synchrony_heatmap.png}
+        \caption{Synchrony index}
+        \label{fig:synchrony_heatmap}
+    \end{subfigure}
+    \caption{Heatmaps of (a) coefficient of variation and (b) synchrony index as a function of the EI scaling factor and the feed-forward input.}
+    \label{fig:metrics_wide}
+\end{figure}
+
+\subsection{Selection of AI regime parameters}
+
+Based on these observations, we can select a point in the parameter space with a high EI scaling factor and a low feed-forward input to achieve an AI regime. For instance, a scaling factor of 5 and a feed-forward input of 1.2 yields a CV around 0.5 and a synchrony index around 0.2.
+
+In our case, the CV is still somewhat low compared to the expected value of 1 for Poisson-like firing, indicating that the firing patterns are not as irregular as desired. However, the synchrony index is quite low, suggesting that the network is relatively asynchronous. We therefore explored higher EI scaling factors (5 to 10) while keeping the feed-forward input low (1 to 1.2).
+
+\begin{figure}[h!]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figs/Results/CV_heatmap2.png}
+        \caption{Coefficient of variation (CV)}
+        \label{fig:CV_heatmap2}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figs/Results/synchrony_heatmap2.png}
+        \caption{Synchrony index}
+        \label{fig:synchrony_heatmap2}
+    \end{subfigure}
+    \caption{Refined exploration: (a) CV and (b) synchrony index for EI scaling factor = 5 to 10 and feed-forward input = 1 to 1.2.}
+    \label{fig:metrics_refined}
+\end{figure}
+
+The refined heatmaps in Figure~\ref{fig:metrics_refined} show that an increase in the EI scaling factor leads to a higher CV, while the synchrony index remains low and stable, particularly for a feed-forward input of 1.2. However, we need to verify that increasing the EI scaling factor does not lead to unrealistically low firing rates.
+
+As shown in Figure~\ref{fig:firing_rate_heatmap2}, the firing rate is around 16 Hz for an input of 1.2 and EI scaling factor of 10. This is within a biologically plausible range, suggesting that the selected parameters are appropriate for achieving an AI regime while maintaining realistic firing rates.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.72\textwidth]{figs/Results/firing_rate_heatmap2.png}
+    \caption{Firing rate for the refined parameter range (EI scaling factor = 5 to 10, feed-forward input = 1 to 1.2).}
+\label{fig:firing_rate_heatmap2}
+\end{figure}
+
+\newpage
+\section{Tracking between excitatory and inhibitory populations}
+
+We investigated whether both populations tracked each other over time, and quantified the lag between their activities. To answer this question, we computed the cross-correlation between the excitatory and inhibitory population activities over time for the selected parameters (EI scaling factor = 5, feed-forward input = 1.2).
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1\textwidth]{figs/Results/cross_correlation.png}
+    \caption{Cross-correlation between excitatory and inhibitory population activities for the selected parameters (EI scaling factor = 5, feed-forward input = 1.2).}
+\label{fig:cross_correlation}
+\end{figure}
+
+From the cross-correlation plot (Figure~\ref{fig:cross_correlation}), we observe a peak at a lag of 0 ms, indicating that the excitatory and inhibitory populations are synchronized in their activity. This suggests that both populations track each other closely over time, and that there is no apparent delay between their activities.
+\newpage
+\section{Sensitivity to Initial Conditions}
+
+A key characteristic of chaotic systems is their \emph{sensitivity to initial conditions}. To assess whether our recurrent neural network (RNN) exhibits this property, we compared network dynamics generated from slightly different initial states.
+
+\subsection{Procedure}
+
+We selected a parameter set that previously displayed irregular dynamics (EI scaling factor = 5, feed-forward input = 1.2). For this configuration, we performed the following steps:
+
+\begin{enumerate}
+    \item \textbf{Initial condition sampling:}  
+    We ran 10 independent simulations using different random seeds for the initial membrane potentials and synaptic variables.
+
+    \item \textbf{Perturbation test:}  
+    For each set of initial conditions, we performed two simulations:
+    \begin{itemize}
+        \item a baseline simulation,
+        \item a perturbed simulation in which a single spike was injected into the excitatory population at $t = 500 \,\text{ms}$.
+    \end{itemize}
+
+    \item \textbf{Averaging across trials:}  
+    For each condition (baseline vs.\ perturbed), we averaged the population activity across the 10 simulations to obtain two representative firing-rate traces.
+
+    \item \textbf{Comparison metrics:}  
+    We then evaluated:
+    \begin{itemize}
+        \item the difference in activity over time between the averaged baseline and perturbed traces,
+        \item the cross-correlation between the two traces across a range of time lags.
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Results}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.76\textwidth]{figs/Results/sensitivity_initial_conditions.png}
+    \caption{Difference in activity over time between baseline and perturbed conditions (EI scaling factor = 5, feed-forward input = 1.2).}
+    \label{fig:sensitivity_initial_conditions}
+\end{figure}
+
+Figure~\ref{fig:sensitivity_initial_conditions} shows the temporal evolution of the difference in firing rate between the baseline and perturbed conditions. Although the perturbation consisted of a single added spike, the two traces rapidly diverge in their \emph{temporal structure}: the oscillations become desynchronized, even though the \emph{mean firing rate} remains similar between conditions. 
+
+The absolute difference stabilizes around $\sim 0.54\,\text{Hz}$, indicating that the divergence arises primarily from phase differences rather than amplitude changes. However, we can note that this change in firing rate is mainly due to the early transient after the perturbation (500-510ms), where the difference peaks around 5 Hz. The question is that wether this difference is due to the perturbation or to a divergence resulting to the perturbation. We will adress this point in the litterature review section.
+
+
+This interpretation is supported by the cross-correlation shown in Figure~\ref{fig:cross_correlation_initial_conditions}. The cross-correlation at zero lag is very low ($\approx -0.152$), indicating minimal similarity between the traces when aligned in time. However, the correlation increases at specific non-zero lags. This behavior reflects the oscillatory nature of the network: although the perturbation induces a phase shift between the two conditions, the underlying oscillatory structure remains similar, generating periodic peaks in correlation at certain delays.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.76\textwidth]{figs/Results/cross_correlation_initial_conditions.png}
+    \caption{Cross-correlation between baseline and perturbed conditions (EI scaling factor = 5, feed-forward input = 1.2).}
+    \label{fig:cross_correlation_initial_conditions}
+\end{figure}
+
+Overall, these results suggest that the system is highly sensitive to small perturbations in its initial state or inputs, consistent with behavior expected from systems operating near a chaotic regime. But it doesn't change the overall statistical properties of the network activity, such as mean firing rate.
+
+\section{Consistency with the literature}
+
+\subsection{AI regime conditions}
+Our first conclusion concerns the conditions under which an asynchronous irregular (AI) regime emerges. In our model, it appears when the feed-forward input is low (around 1.2) and when inhibition dominates (EI scaling factor of 5). In Brunel's  analysis of integrate-and-fire networks~\cite{brunel_dynamics_nodate}, the AI state arises when inhibition dominates (Figure 2A), typically when the ratio $g=\frac{J_I}{J_E}$ is around $4-5$, meaning that inhibitory synapses are 4 to 5 times stronger than excitatory ones, matching our choice of $\rho_{EI} = 5$. In this regime, where $g = 4-5$, the external input current must fall between the minimal firing threshold and roughly twice that value, which is consistent with our finding that the feed-forward drive must remain low to induce the AI state. Then, the combination of low input feed-forward current and dominant inhibition used in our model sits precisely within the parameter regime known to yield asynchronous irregular dynamics.
+
+\newpage
+\subsection{E/I tracking without lag}
+Our second conclusion concerns the relationship between the excitatory and inhibitory populations. We find that inhibitory population activity closely tracks the excitatory activity, with a cross-correlation peak at zero lag, indicating instantaneous feedback. Brunel~\cite{brunel_dynamics_nodate} notes that phase lags between excitatory and inhibitory activities arise only when the synaptic or membrane time constants differ between the two populations, in our case there's 7ms differences between the two time constant (3 and 10ms for NMDA and GABA respectively). It might be not enough to trigger lag. Indeed, we observe in our model a zero-lag tracking. A similar mechanism is explained by Renart et al.~\cite{renart_asynchronous_2010}, who demonstrate that in strongly coupled balanced networks, inhibitory currents track excitatory fluctuations on very short timescales (Figure 2D). As the network size increases, the inhibitory population tracks excitatory fluctuations more precisely, reducing the excitatory-inhibitory lag. This precise balance suppresses global synchrony and causes individual neurons to fire highly irregularly, as expected in the AI regime. Thus, the excitatory-inhibitory correlation without lags observed in our simulations represents a canonical signature of balanced cortical dynamics. Our large scale network (N=500) is enough to exhibit this precise E/I tracking, however a larger network would probably enhance this effect, notably on the CV indicator.
+
+\subsection{Sensitivity to initial conditions}
+Our third conclusion addresses the sensitivity of the network to initial conditions. We find that although the firing rates and global statistics remain stable across trials, small perturbations such as the addition of a single spike lead to diverging temporal trajectories but not characteristic of the network as the firing rate remains globaly the same (except than the first few ms after the perturbation). Izhikevich and Edelman~\cite{izhikevich_large-scale_2008} did the same manipulation. They report that the activity traces diverge after a few hundred milliseconds, ultimately producing completely distinct global activity patterns.This effect was independent of the neurons perturbed. They also pointed out a light change of characteristic in the early moment after perturbation, which is concordant with our observations. London et al.~\cite{london_sensitivity_2010} provide complementary experimental evidence: introducing a single spike into somatosensory cortex induces a measurable perturbation lasting tens of milliseconds, and significantly increase the probability of an extra spike firing along time (Figure 4C-4D), modifying the network temporal structure.
+
+\subsection{Summary}
+In summary, each of our three main conclusions: (1) low input current and high $\rho{EI}$ to induce an AI regime, (2) E/I tracking without lag, and (3) sensitivity to initial conditions finds support in the theoretical, computational, and experimental literature.
+Besides, we can note that a big enough network size is necessary to observe these properties and we could hypothesize that increasing the number of neurons would enhance the AI characteristics, particularly the CV value.
+
+\newpage
+\printbibliography
+\end{document}

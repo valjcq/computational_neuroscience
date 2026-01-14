@@ -1,0 +1,414 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage[
+    backend=biber,
+    style=numeric
+]{biblatex}
+\addbibresource{bib/p3.bib}
+\addbibresource{bib/p5.bib}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2cm,right=2cm]{geometry}
+\usepackage{titling}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{eso-pic}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array} 
+\usepackage{tikz}
+\usetikzlibrary{matrix, positioning, calc}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+% Color definitions for regime map
+\definecolor{regimeSilent}{RGB}{0,0,0}
+\definecolor{regimeSpont}{RGB}{0,180,0}
+\definecolor{regimeNonSpont}{RGB}{220,220,0}
+\definecolor{regimeBistable}{RGB}{255,165,0}
+\definecolor{regimePersistent}{RGB}{255,0,0}
+\definecolor{regimeSaturated}{RGB}{148,0,211}
+
+\pagestyle{fancy}
+\fancyhf{}
+
+% Header and footer information
+\setlength\headheight{20pt}
+\setlength{\footskip}{35pt}
+\fancyhead[L]{\textit{30/12/2025}} 
+\fancyhead[R]{Valentin Jacquin \& Clémence Sarrau}
+
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyfoot[C]{\thepage}
+\fancyfoot[R]{\includegraphics[width=1cm]{figs/cogSUP.png}}
+
+\begin{document}
+
+\begin{center}
+  \vspace{1cm}
+  {\large \textit{NCIA-211 Advanced Computational Neuroscience}}\\[0.5cm]
+  {\Large \textbf{Hebbian Assembly Bistability: Parametric Analysis of Working Memory}}\\[0.5cm]
+\end{center}
+
+\noindent\rule{\linewidth}{0.4pt}
+
+\section{Introduction}
+
+Working memory is a short-term and capacity-limited form of memory that allows the temporary storage of information required to perform complex cognitive tasks such as reasoning, decision-making, or comprehension. The characteristic of working memory is the presence of persistent neural activity, which maintains information over time in the absence of continuous external input.
+
+
+After a stimulus is presented, a specific subset of neurons associated with this information enters a persistent state, characterized by an increased spiking frequency compared to baseline activity (Figure \ref{fig:WM_example}). This sustained activity enables the information to be actively retained. Once the information is no longer needed, the activity of these neurons lowers back to a baseline spontaneous regime, in which firing rates are lower and comparable to the rest of the network.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\linewidth]{figs/bistable/WM_monkey_example.png}
+    \captionsetup{justification=centering}
+    \caption{\textbf{Neural characteristics of working memory in the monkey}. After the presentation of a cue (C), the subject must retain this information during a delay period (D) and then report it (R). The figure is adapted from Goldman-Rakic (1993).}
+    \label{fig:WM_example}
+\end{figure}
+
+This project investigates the conditions under which a \textbf{Hebbian Assembly (HA)} embedded in a recurrent spiking neural network can support functional short-term memory through bistable dynamics. Building upon our previous RNN implementation with AMPA, NMDA, GABA\(_A\), and GABA\(_B\) currents operating in the asynchronous irregular (AI) regime ($\rho_{EI} = 4$, $I_{\mathrm{FF}} = 1.1$), we create a subpopulation of excitatory neurons with enhanced intra-assembly synaptic weights, forming a classical engram structure.
+
+The goal is to parametrically assess the $(n_{hA}, w_{hA})$ space (where $n_{hA}$ is the assembly size and $w_{hA}$ is the intra-assembly weight scaling factor) to identify regimes where the HA exhibits:
+\begin{enumerate}
+    \item A \textbf{spontaneous state} at low firing frequency similar to the rest of the network
+    \item A \textbf{persistent state} self-sustained at higher frequency following transient stimulation
+    \item \textbf{Bistability}: the ability to switch between these states via ON and OFF pulses
+\end{enumerate}
+
+\section{Methods}
+
+\subsection{Network Architecture}
+
+We use the RNN model developed in previous projects (see \textit{RNN\_methods.tex}). The network consists of $n = 500$ neurons with 80\% excitatory (E) and 20\% inhibitory (I) neurons. Synaptic transmission includes:
+\begin{itemize}
+    \item \textbf{Fast excitation:} AMPA ($\tau_{\mathrm{AMPA}} = 3$ ms)
+    \item \textbf{Slow excitation:} NMDA ($\tau_{\mathrm{NMDA}} = 75$ ms) with Mg$^{2+}$ block
+    \item \textbf{Fast inhibition:} GABA$_A$ ($\tau_{\mathrm{GABA_A}} = 10$ ms)
+    \item \textbf{Slow inhibition:} GABA$_B$ ($\tau_{\mathrm{GABA_B}} = 150$ ms)
+\end{itemize}
+
+\subsection{Hebbian Assembly Definition}
+
+The Hebbian Assembly is formed by selecting $n_{hA}$ neurons from the excitatory population. Within this assembly, we apply bidirectional synaptic weight scaling:
+
+\begin{equation}
+    W_{ij}^{\mathrm{HA}} = w_{hA} \times W_{ij}^{\mathrm{base}}, \quad \forall i,j \in \mathrm{HA}
+\end{equation}
+
+where $w_{hA}$ ranges from 1 to 5 with 0.5 stride strengthens recurrent connections within the assembly. Autapses are excluded ($W_{ii} = 0$).
+
+
+\subsection{Bistability Protocol}
+
+To probe the memory capabilities of the HA, we apply a standardized stimulation protocol over 1700 ms (Figure~\ref{fig:protocol}):
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{lccl}
+\toprule
+\textbf{Phase} & \textbf{Time (ms)} & \textbf{Current to HA} & \textbf{Measurement Window} \\
+\midrule
+Baseline & 0--500 & $I_{\mathrm{FF}}$ & $f_{\mathrm{Sp}}$: 250--450 ms \\
+ON Pulse & 500--600 & $2 \times I_{\mathrm{FF}}$ &  --- \\
+Recovery & 600--1100 & $I_{\mathrm{FF}}$ & $f_{\mathrm{P}}$: 850--1050 ms \\
+OFF Pulse & 1100--1200 & $-2 \times I_{\mathrm{FF}}$ & --- \\
+Post-OFF & 1200--1700 & $I_{\mathrm{FF}}$ & $f_{\mathrm{post\_OFF}}$: 1450--1650 ms \\
+\bottomrule
+\end{tabular}
+\caption{Bistability protocol phases. \textbf{Important:} During ON and OFF pulses, only HA neurons receive the modified current; non-HA neurons remain at baseline $I_{\mathrm{FF}}$ throughout.}
+\label{tab:protocol}
+\end{table}
+
+The key frequencies measured are:
+\begin{itemize}
+    \item $f_{\mathrm{Sp}}$: Spontaneous firing rate during baseline
+    \item $f_{\mathrm{P}}$: Persistent firing rate after ON pulse (self-sustained activity)
+    \item $f_{\mathrm{post\_OFF}}$: Recovery firing rate after OFF pulse
+    \item $f_{\mathrm{rest}}$: Firing rate of non-HA excitatory neurons (reference)
+\end{itemize}
+
+Frequencies are computed by averaging across \textit{active} HA neurons (instantaneous frequency $> 0.5$ Hz) during the second half of each measurement window, ensuring transients from stimulation onset have decayed and the network has reached a quasi-steady state.
+
+\newpage
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/bistable/one_shot.png}
+    \caption{One Shot with the bistability protocol: baseline, ON pulse, recovery, OFF pulse, post-OFF. Using parameters $n_{hA} = 40$, $w_{hA} = 5.2$, $I_{\mathrm{FF}} = 1.1$, $\rho_{EI} = 4.0$.}
+    \label{fig:protocol}
+\end{figure}
+
+
+
+\subsection{Regime Classification Criteria}
+
+We define six activity regimes based on spontaneous, persistent, and recovery state characteristics (Table~\ref{tab:regime_criteria}).
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Regime} & \textbf{Color} & \textbf{Spontaneous} & \textbf{Persistent} & \textbf{OFF Recovery} \\
+\midrule
+Silent & Black & $f_{\mathrm{Sp}} = 0$ & --- & --- \\
+Spontaneous only & Green & $< f_{\mathrm{rest}} + 2.5$ & $\leq f_{\mathrm{Sp}} + 5$ & --- \\
+Non-spontaneous & Yellow & $\geq f_{\mathrm{rest}} + 2.5$ & $\leq f_{\mathrm{Sp}} + 5$ & --- \\
+Bistable & Orange & $< f_{\mathrm{rest}} + 2.5$ & $> f_{\mathrm{Sp}} + 5$ & $|f_{\mathrm{post\_OFF}} - f_{\mathrm{Sp}}| \leq 2.5$ \\
+Persistent only & Red & $\geq f_{\mathrm{rest}} + 2.5$ & $> f_{\mathrm{Sp}} + 5$ & --- \\
+Saturated & Violet & \multicolumn{3}{c}{$f_{\mathrm{P}} > 100$ Hz (overrides all)} \\
+\bottomrule
+\end{tabular}
+\caption{Regime classification criteria. Frequencies in Hz. Persistent state requires $f_{\mathrm{P}} > f_{\mathrm{Sp}} + 5$ Hz. Bistability additionally requires successful OFF recovery.}
+\label{tab:regime_criteria}
+\end{table}
+
+\subsection{Parameter Sweep}
+
+Initial testing with a single parameter set ($n_{hA} = 40$, $w_{hA} = 5.2$, Figure~\ref{fig:protocol}) demonstrates expected network behavior: asynchronous irregular firing at low rates during baseline, elevated activity during the ON pulse, but immediate return to spontaneous levels afterward there's no bistability. The baseline parameters ($I_{\mathrm{FF}} = 1.1$, $\rho_{EI} = 4.0$) were selected from our previous characterization of the AI regime.
+
+To identify bistable configurations, we systematically explore:
+\begin{itemize}
+    \item $n_{hA} \in [10, 200]$ neurons
+    \item $w_{hA} \in [1, 5]$ (stride 0.5)
+    \item Fixed: $I_{\mathrm{FF}} = 1.1$, $\rho_{EI} = 4.0$
+\end{itemize}
+
+
+\section{Results}
+
+\subsection{Binary Maps}
+
+We construct four binary $(n_{hA}, w_{hA})$ maps indicating the presence of each criterion across the parameter space.
+The spontaneous, persistent, OFF recovery and saturated binary maps are shown in Figures~\ref{fig:binary_maps}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/bistable/binary_maps_4.png}
+    \caption{Binary maps with $\rho_{EI} = 4.0$ across the $(n_{hA}, w_{hA})$ parameter space. (a) Spontaneous detection. (b) Persistent detection. (c) OFF recovery. (d) Saturated detection.}
+    \label{fig:binary_maps}
+\end{figure}
+
+
+The binary maps reveal key transitions in network behavior. \textbf{Spontaneous detection} (Figure~\ref{fig:binary_maps}a) shows the HA maintains baseline-like activity when $w_{hA}$ is relatively low, and in every condition with small assembly. \textbf{Persistent state emergence} (Figure~\ref{fig:binary_maps}b) requires both $n_{hA} > 50$ and $w_{hA} > 1.5$ but stay sparse; weaker configurations fail to sustain elevated activity post-stimulation. \textbf{OFF recovery} (Figure~\ref{fig:binary_maps}c) is achieved in quite all configurations. Finally, \textbf{saturation} (Figure~\ref{fig:binary_maps}d) occurs broadly at high $w_{hA}$ and $n_{hA}$, indicating excessive recurrent excitation drives the HA into unrealistically high firing rates.
+
+
+\subsection{Regime Map}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.7\textwidth]{figs/bistable/regime_4.png}
+    \caption{Regime map combining all criteria. Colors: \textcolor{regimeSilent}{$\blacksquare$ Silent}, \textcolor{regimeSpont}{$\blacksquare$ Spontaneous only}, \textcolor{regimeNonSpont}{$\blacksquare$ Non-spontaneous}, \textcolor{regimeBistable}{$\blacksquare$ Bistable}, \textcolor{regimePersistent}{$\blacksquare$ Persistent only}, \textcolor{regimeSaturated}{$\blacksquare$ Saturated}.}
+    \label{fig:regime_map}
+\end{figure}
+
+Three main regions emerge in the regime map (Figure~\ref{fig:regime_map}):
+
+\begin{enumerate}
+    \item \textbf{Spontaneous-only} ($w_{hA} < 2.5$, $n_{hA} < 60$): Assembly behaves like the rest of the network.
+    \item \textbf{Saturated} ($w_{hA} > 3.5$, $n_{hA} > 80$): Excessive recurrent excitation drives firing rates above 100 Hz.
+    \item \textbf{Intermediate}: Non-spontaneous and persistent-only regimes form a transition zone. The assembly shows some persistent activity but fails to show spontaneous baseline that matches the rest of the network.
+
+\end{enumerate}
+
+Frequency maps (Figure~\ref{fig:freq_maps}) can help to reveal the underlying cause of this failure.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/bistable/frequency_4.png}
+    \caption{Frequency maps with $\rho_{EI} = 4.0$ across the $(n_{hA}, w_{hA})$ parameter space. (a) Spontaneous frequency $f_{\mathrm{Sp}}$. (b) Persistent frequency $f_{\mathrm{P}}$.}
+    \label{fig:freq_maps}
+\end{figure}
+
+We see that the spontaneous frequency $f_{\mathrm{Sp}}$ (Figure~\ref{fig:freq_maps}a)  and the persistent frequency $f_{\mathrm{P}}$ (Figure~\ref{fig:freq_maps}b) tend to increase with $w_{hA}$ and $n_{hA}$, reflecting the enhanced excitability of the assembly. They both behaves the same way, which indicates that the ON pulse doesn't really change the dynamics of the network. This could explain why we don't see a bistable regime, the persistent state is not really different from the spontaneous state.
+As we know that to have a self sustained activity, we need a strong inhibition to counterbalance the excitation, we could try to decrease the parameter $\rho_{EI}$, which control the balance between excitation and inhibition.
+
+\newpage
+\subsection{Effect of $\rho_{EI}$ on Bistability}
+To investigate the effect of the excitation-inhibition balance on bistability, we repeated the parameter sweep with a lower value of $\rho_{EI} = 3.0$. The resulting frequency maps is shown in Figure~\ref{fig:freq_maps_rho3}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.7\textwidth]{figs/bistable/frequency_3.png}
+    \caption{Frequency maps with $\rho_{EI} = 3.0$ across the $(n_{hA}, w_{hA})$ parameter space. (a) Spontaneous frequency $f_{\mathrm{Sp}}$. (b) Persistent frequency $f_{\mathrm{P}}$.}
+    \label{fig:freq_maps_rho3}
+\end{figure}
+
+We can observe that the overall regime of frequency in the network is higher than before. It is contradictory to the first intuition that by increasing inhibition, the firing rates should decrease.
+
+This could be explained by the fact that by increasing inhibition, we destabilize the network, which could lead to higher firing rates in order to compensate the strong inhibition.
+
+This effect is not only visible in the HA assembly, but also in the rest of the network. We can see that the spontaneous firing rates are higher than before. 
+
+The first purpose of decreasing $\rho_{EI}$ was to try to find a bistable regime. This would result in a significant difference between $f_{\mathrm{Sp}}$ and $f_{\mathrm{P}}$. However, we can see that the two frequency maps (Figure~\ref{fig:freq_maps_rho3}) are still very similar, and it is also confirmed in the next section. This indicates that even with a stronger inhibition, the ON pulse is not able to create a persistent state that is significantly different from the spontaneous state.
+
+Moreover, the space of the parameter where the network is saturated is even larger than before. Thus, decreasing $\rho_{EI}$ doesn't seem to be a good solution to find a bistable regime.
+
+\subsection{Quantitative Analysis: Spontaneous-Persistent Difference}
+
+To assess the distinction between spontaneous and persistent states across the parameter space, we compute the average difference $\Delta f = f_{\mathrm{P}} - f_{\mathrm{Sp}}$ for all non-saturated cases in each parameter sweep. This metric provides a quantitative measure of how effectively the ON pulse elevates HA firing rates compared to baseline spontaneous activity.
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Parameters} & \textbf{Valid Cases} & \textbf{Avg Diff (Hz)} & \textbf{Std Dev (Hz)} & \textbf{Range (Hz)} \\
+\midrule
+$\rho_{EI} = 3.0, I_{\mathrm{FF}} = 1.10$ & 169/270 & 0.86 & 3.14 & [-18.86, 11.84] \\
+$\rho_{EI} = 4.0, I_{\mathrm{FF}} = 1.10$ & 183/270 & 0.54 & 4.12 & [-18.05, 15.21] \\
+$\rho_{EI} = 4.0, I_{\mathrm{FF}} = 1.10$ bis & 179/270 & 0.11 & 6.12 & [-68.72, 12.94] \\
+$\rho_{EI} = 4.0, I_{\mathrm{FF}} = 1.12$ & 179/270 & 0.50 & 3.85 & [-16.94, 21.10] \\
+$\rho_{EI} = 5.0, I_{\mathrm{FF}} = 1.10$ & 192/270 & 0.13 & 6.04 & [-32.90, 22.97] \\
+\bottomrule
+\end{tabular}
+\caption{Average difference between persistent and spontaneous firing rates across parameter sweeps, excluding saturated states. ``Valid cases'' indicates the number of non-saturated parameter combinations analyzed out of the total combinations in each sweep.}
+\label{tab:diff_analysis}
+\end{table}
+\newpage
+The results reveal that across all tested parameters, the average difference between persistent and spontaneous states is remarkably small (ranging from 0.11 to 0.86 Hz). This confirms the observation from the frequency maps that the ON pulse produces only a marginal elevation in HA firing rates. Notably, the lower $\rho_{EI} = 3.0$ shows a slightly larger average difference (0.86 Hz) compared to $\rho_{EI} = 4.0$ (0.54 Hz), this change isn't very significant and might be due to statistical fluctuations.
+
+We can also notice that with increasing $\rho_{EI}$, the standard deviation of the differences also tends to increase. This indicates that the variability of the difference between persistent and spontaneous states becomes larger with stronger inhibition.
+Looking at the \ref{fig:regime_5} regime map with $\rho_{EI} = 5.0$, we can see that the space without saturation is narrower than before. 
+We can consider that these characteristic are favorable to find a bistable regime, as we want a significant difference between spontaneous and persistent states, but also a limited saturation area to have more valid cases to test.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figs/bistable/regime_5.png}
+    \caption{Regime map with $\rho_{EI} = 5.0$. Reduced saturation but no robust bistable region. Colors as in Figure~\ref{fig:regime_map}.}
+    \label{fig:regime_5}
+\end{figure}
+
+We might also note that in Table~\ref{tab:diff_analysis} there's strong negative values in the range (down to -18.86 Hz) indicate that in some cases, the persistent state firing rate is actually lower than the spontaneous rate. This might be due to the bursting effect that we described in the last section, which could artificially elevate spontaneous rates.
+
+
+\subsection{High-Weight Small Assemblies}
+
+To test whether compact, highly potentiated assemblies ($n_{hA} \in [10, 40]$, $w_{hA} \in [4, 10]$) could achieve bistability while avoiding network-wide saturation, we performed a focused parameter sweep at $\rho_{EI} = 5.0$.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figs/bistable/regime_5_zoom.png}
+    \caption{Zoomed regime map ($n_{hA} \in [10, 40]$, $w_{hA} \in [4, 10]$, $\rho_{EI} = 5.0$). Orange pixels indicate potential bistable cases requiring verification. Colors as in Figure~\ref{fig:regime_map}.}
+    \label{fig:regime_map_zoom}
+\end{figure}
+
+This approach \ref{fig:regime_map_zoom} identified 5 parameter combinations (out of 93 tested) classified as potentially bistable. We verified these cases through independent one-shot simulations.
+\subsection{Bistability Check: Verification of Detected Cases}
+
+To validate the bistable regimes identified in our batch simulations, we re-ran the protocol for five parameter combinations classified as potentially bistable in the zoomed sweep. Table~\ref{tab:bis_check} summarizes the firing rate measurements and bistability status for each tested condition.
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{cccccc}
+\toprule
+\textbf{$n_{hA}$} & \textbf{$w_{hA}$} & \textbf{$f_{\mathrm{Sp}}$ (Hz)} & \textbf{$f_{\mathrm{P}}$ (Hz)} & \textbf{$f_{\mathrm{post\_OFF}}$ (Hz)} & \textbf{Status} \\
+\midrule
+13 & 6.0 & 3.1 & 7.1 & 2.2 & Failed \\
+27 & 7.5 & 13.1 & 22.8 & 25.3 & Failed \\
+33 & 7.5 & 34.4 & 41.1 & 41.5 & Failed \\
+37 & 5.0 & 9.7 & 9.8 & 10.3 & Failed \\
+37 & 5.5 & 20.6 & 37.9 & 16.9 & Failed \\
+\bottomrule
+\end{tabular}
+\caption{Verification of bistable conditions from the zoomed parameter sweep ($\rho_{EI} = 5.0$, $I_{\mathrm{FF}} = 1.10$). All conditions failed to reproduce the bistable behavior in independent simulations, indicating that the detected bistable cases in the batch results were likely due to statistical fluctuations or network initialization artifacts.}
+\label{tab:bis_check}
+\end{table}
+
+\textbf{All five conditions failed verification} upon re-simulation (Table~\ref{tab:bis_check}, Figure~\ref{fig:bis_check_graphs}). 
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/bistable/bis_check_graph.png}
+    \caption{Verification of putative bistable cases: (a) $n_{hA} = 13$, $w_{hA} = 6.0$; (b) $n_{hA} = 27$, $w_{hA} = 7.5$; (c) $n_{hA} = 33$, $w_{hA} = 7.5$; (d) $n_{hA} = 37$, $w_{hA} = 5.0$; (e) $n_{hA} = 37$, $w_{hA} = 5.5$. None satisfy bistability criteria upon independent testing.}
+    \label{fig:bis_check_graphs}
+\end{figure}
+
+These verification results indicate that the bistable behavior is not robust across repeated simulations. The failure of all tested cases suggests that the apparent bistable classifications in the batch sweep were likely artifacts of statistical noise or sensitivity to initialization conditions rather than genuine stable bistable regimes. This finding underscores the fragility of bistability in this parameter regime and suggests that achieving robust working memory functionality may require fundamental architectural changes beyond simple HA weight scaling, such as incorporating short-term synaptic plasticity, adaptation currents, or more sophisticated connectivity patterns.
+
+\newpage
+\section{Model's comparison with literature}
+
+\subsection*{Persistent and Spontaneous activity}
+
+The model proposed by Brunel and Wang is a recurrent excitatory-inhibitory network in which structured strengthening of excitatory connections within selective populations gives rise to true bistability: a low-rate spontaneous state coexists with a high-rate persistent state that can be triggered by a brief external input and maintained throughout a delay period in the absence of stimulation. In this framework, persistent activity is sustained by recurrent excitation balanced by inhibition, and remains stable until an explicit perturbation drives the network back to the spontaneous state, as illustrated in Figure \ref{fig:bis_brunel_persistant}. In our model, although we observe an increase in firing rates in spontaneous phases compared to spontaneous ones, we were unable to reproduce genuine bistability. The activity following the ON stimulation does not remain elevated enough throughout the entire delay period between ON and OFF (Figure \ref{tab:regime_criteria}). Consequently, our network does not fully reproduce the hallmark working memory dynamics described in Brunel and Wang.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\linewidth, 
+    trim = 0cm 0cm 0cm 7.8cm,
+    clip
+    ]{figs/bistable/brunel_persistant_activity.png}
+    \captionsetup{justification=justified}
+    \caption{\textbf{Selective persistent activity in a delayed match-to-sample simulation}. A: Average activity of different populations and rastergrams of randomly selected cells. Red lines represents cells selective of the tested stimulus (comparable to our HA). B: Interspike interval histograms of sample-selective cells in spontaneous and persistent activity. This figure was adapted from Brunel et al (2001).}
+    \label{fig:bis_brunel_persistant}
+\end{figure}
+
+\subsection*{Size of the network and the assembly}
+
+Our simulations are performed on a recurrent network of 500 neurons with 80\% excitatory and 20\% inhibitory cells, a scale that is smaller than but comparable to classical working memory models, which typically use networks of 1000-2500 neurons with similar excitatory-inhibitory ratios (Brunel et Wang, 2001; Chenkov et al., 2017). This choice is consistent with previous modeling studies: Brunel and Wang (2001) used selective populations comprising roughly 20-25\% of excitatory neurons, and Chenkov et al. (2017) similarly embedded assemblies of several hundred excitatory neurons within a recurrent network, corresponding to comparable proportions. Recent work by Sadeh et al. (2021) demonstrated that increasing the size of an excited ensemble does not necessarily lead to stronger activity, particularly in networks with strong excitation-inhibition coupling, where large assemblies can even suppress firing through recurrent inhibition. These results support the use of intermediate assembly sizes, as in our simulations, to promote stable persistent activity while preserving a low spontaneous firing regime.
+
+\subsection*{Modulation of HA neuron's synaptic weights}
+
+The strength of synaptic weights within the assembly is another critical parameter. In our model, Hebbian strengthening is implemented by increasing the mean excitatory-to-excitatory weights within the assembly relative to the background connectivity. This approach mirrors that of Brunel and Wang, who introduced a factor $w^+$ that is multiplied by the synaptic strengths at baseline within a selective population, with typical values around $w^+ \approx 2.1$. Their analysis demonstrated that bistability between spontaneous and persistent states only exists within a finite range of $w^+$ (Figure \ref{fig:bis_brunel_weights}) : if recurrent excitation is too weak, persistent activity cannot be sustained. However, around $w^+$ of 2.1, spontaneous and persistent states can coexists, leading to potential bistable states. Chenkov et al. adopted a different approach by increasing within-assembly connectivity through the addition of extra synapses rather than weight scaling. When a synapse already existed, its weight was effectively doubled. Both approaches emphasize that persistent activity depends on a moderate enhancement of recurrent excitation ($w_{HA} \approx 2$) rather than higher weight values ($w_{HA} > 3$). These findings doesn't fully align with our observations, with weight at $w_{HA} = 2$ we didn't observe any bistable regime. Moreover, in our simulations, increasing $w_{HA}$ beyond 3 shows a closer state to bistability, although saturation becomes a limiting factor.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.4\linewidth]{figs/bistable/brunel_synapses_strength.png}
+    \captionsetup{justification=justified}
+    \caption{\textbf{Dependence of network activity on the strength of potentiated synaptic connections}. Spontaneous and persistent activity can emerge from similar synaptic weights, mainly around $w_{HA} = 2.1$. This figure is from Brunel et al (2001).}
+    \label{fig:bis_brunel_weights}
+\end{figure}
+
+\subsection*{Excitation/Inhibition balance ($\rho_{EI}$)}
+
+Finally, the Excitation/Inhibition (EI) balance plays a central role across all these models. A characteristic feature of both Brunel and Wang's and Chenkov et al.'s networks is inhibitory dominance at the level of recurrent currents, even during persistent activity. In Brunel and Wang's simulations, the time-averaged GABAergic current exceeds the combined AMPA and NMDA currents, such that neurons operate slightly below threshold and spike primarily due to fluctuations. Chenkov et al. explicitly use inhibitory plasticity to enforce a tight E/I balance, leading to asynchronous irregular (AI) firing in the spontaneous state. The parameters used in our model (figures \ref{fig:binary_maps} and \ref{fig:regime_map}), $\rho_{EI} = 4$ and $I_{FF} = 1.1$ are indeed characteristics of an AI regime which resonate with the description of neurons operating slightly below threshold.
+\newpage
+\section*{Technical Implementation Notes}
+
+\subsection*{Initial Condition Initialization}
+
+We noticed that during the first 10 ms of the simulation, the network exhibited an initial bursting behavior that was not representative of its steady-state dynamics. This transient burst is likely due to the abrupt onset of the feed-forward input current $I_{\mathrm{FF}}$ at the start of the simulation along with the uniform initial conditions of the neurons. To mitigate this artifact, we implemented a \textbf{"last spike" initialization approach}:
+
+Rather than initializing all neurons at identical membrane potentials (which creates artificial synchrony), we simulate that the neurons have already been active before $t=0$. For each neuron, we:
+
+\begin{enumerate}
+    \item \textbf{Assign a target firing rate:} Excitatory neurons are assigned $f_E = 5$ Hz, inhibitory neurons $f_I = 10$ Hz (reflecting expected steady-state rates).
+    
+    \item \textbf{Sample the last spike times:} We draw the time since the last spike $t_{\mathrm{last}}$ from an exponential distribution with rate parameter $\lambda = f$:
+    \begin{equation}
+        t_{\mathrm{last}} = -\frac{1000}{f} \ln(u), \quad u \sim \mathcal{U}(0,1)
+    \end{equation}
+    This mimics the inter-spike interval distribution of a Poisson process.
+    
+    \item \textbf{Calculate the initial voltage:} The membrane potential decays exponentially from reset $V_R$ to the leak+input equilibrium $V_{\infty} = V_L + I_{\mathrm{FF}}/g_L$ with time constant $\tau_m = C/g_L$:
+    \begin{equation}
+        V_0(t_{\mathrm{last}}) = V_{\infty} + (V_R - V_{\infty}) \exp\left(-\frac{t_{\mathrm{last}}}{\tau_m}\right)
+    \end{equation}
+ An additional Gaussian jitter ($\sigma = 0.5$ mV) is added to break the residual synchrony.
+    
+    \item \textbf{Populate spike history:} For neurons with $t_{\mathrm{last}}$ shorter than the synaptic delay window (5 ms), we place a spike in the appropriate past time bin. This ensures that initial synaptic conductances reflect recent spiking activity rather than starting from zero.
+\end{enumerate}
+
+This initialization distributes neurons across different phases of their inter-spike intervals, effectively "pre-warming" the network to a physiologically plausible asynchronous state. We validated that this approach helps to reduce the initial bursting.
+
+It is important to note that while this method only affects the first few milliseconds of the simulation, it might have an impact on the long-term dynamics of the network (due to the asynchronous irregular characteristics of the network). We verified by hand drawing one\_shot plot with and without this initialization method and did not see any significant difference in the long-term behavior.
+
+Moreover, the values chosen for the target firing rates ($f_E = 5$ Hz, $f_I = 10$ Hz) are also chosen arbitrarily. As these firing rates are very low compared to most of the firing rates we observe in the network, we do not expect them to have a significant impact on the long-term dynamics. This might be the reason why the first burst is still present.
+
+This approach is interesting, but could be mainly further improved by:
+\begin{itemize}
+    \item \textbf{Using empirical firing rates:} Instead of fixed target rates, we could try to estimate the expected firing rates from a preliminary simulation run and use those values for $f_E$ and $f_I$.
+    \item \textbf{Longer pre-simulation:} Running a short pre-simulation period (e.g., 100 ms) with random initial conditions to allow the network to settle into a natural asynchronous state before starting the main simulation.
+\end{itemize}
+
+\subsection*{RAM Optimization}
+Due to RAM limitations when simulating large parameter sweeps, we implemented two optimizations:
+\begin{itemize}
+    \item \textbf{Data Type Reduction:} We switched from double-precision to single-precision floating point numbers for all network variables, halving memory usage without significant loss of accuracy.
+    \item \textbf{On-the-fly Analysis:} Instead of storing full spike trains for all simulations, we compute and save only the necessary summary statistics (e.g., firing rates) immediately after each run, drastically reducing data storage requirements.
+\end{itemize}
+The combination of these strategies allowed us to reduce RAM usage by approximately 70\%, enabling the completion of the full parameter sweep on our available hardware. We validated that the results remained consistent with previous double-precision runs and full spike train storage (using the scripts \texttt{VERIFY\_OPTIMIZATION} and \texttt{VERIFY\_ROLLING\_BUFFER}).
+
+\end{document}
